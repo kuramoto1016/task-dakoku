@@ -1,0 +1,117 @@
+// タスク打刻アプリ（Prisma 6 / PostgreSQL・Neon）
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // Neonの接続URL（-poolerあり）
+  directUrl = env("DIRECT_URL") // マイグレーション用（-poolerなし）
+}
+
+enum Role {
+  LEADER // 全員の打刻を見られる
+  MEMBER // 自分の打刻だけ見られる
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  PAUSED
+  DONE
+}
+
+/// 利用者。NextAuthはJWTセッションで使うため、Account/Sessionテーブルは不要
+model User {
+  id          String       @id @default(cuid())
+  githubId    String       @unique // 変わらないID。ログイン時の照合に使う
+  githubLogin String // ユーザー名。変更されることがある
+  name        String?
+  avatarUrl   String?
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  memberships Member[]
+  tasks       Task[]
+  timeEntries TimeEntry[]
+  changes     TaskChange[]
+}
+
+/// プロジェクト。GitHubリポジトリ1つに対応
+model Project {
+  id        String   @id @default(cuid())
+  name      String
+  repoOwner String
+  repoName  String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  members   Member[]
+  tasks     Task[]
+}
+
+/// 誰がどのプロジェクトに、どの役割で参加しているか
+model Member {
+  projectId String
+  userId    String
+  role      Role    @default(MEMBER)
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+/// WBSの1行。parentIdで階層を作る
+model Task {
+  id              String       @id @default(cuid())
+  projectId       String
+  parentId        String?
+  assigneeId      String?
+  issueNumber     Int? // GitHubのIssue番号。アプリだけのタスクはnull
+  title           String
+  status          TaskStatus   @default(TODO)
+  estimateMinutes Int? // 見積もり（分）
+  startDate       DateTime?    @db.Date
+  dueDate         DateTime?    @db.Date
+  completedAt     DateTime?    @db.Timestamptz(3)
+  sortOrder       Int          @default(0)
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3)
+  project         Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent          Task?        @relation("Wbs", fields: [parentId], references: [id], onDelete: SetNull)
+  children        Task[]       @relation("Wbs")
+  assignee        User?        @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  timeEntries     TimeEntry[]
+  changes         TaskChange[]
+
+  @@unique([projectId, issueNumber]) // 再取り込みでの重複を防ぐ
+  @@index([parentId])
+  @@index([assigneeId])
+}
+
+/// 打刻。着手で1行作り、中断・完了でendedAtを入れる
+model TimeEntry {
+  id        String    @id @default(cuid())
+  taskId    String
+  userId    String
+  startedAt DateTime  @default(now()) @db.Timestamptz(3)
+  endedAt   DateTime? @db.Timestamptz(3) // nullなら作業中
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([taskId])
+  @@index([userId, startedAt])
+}
+
+/// WBSの変更履歴。期限を延ばしても元の予定がわかる
+model TaskChange {
+  id          String   @id @default(cuid())
+  taskId      String
+  changedById String
+  field       String // "dueDate" / "assigneeId" / "estimateMinutes"
+  oldValue    String?
+  newValue    String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  task        Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  changedBy   User     @relation(fields: [changedById], references: [id], onDelete: Restrict)
+
+  @@index([taskId, createdAt])
+}
