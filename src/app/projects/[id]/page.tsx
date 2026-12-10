@@ -7,7 +7,9 @@ import { getMembership } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import { StatusBadge } from "@/components/status-badge";
 import { AddMemberForm } from "./add-member-form";
+import { formatMinutes, totalWorkMinutes } from "@/lib/time";
 import { ImportIssuesButton } from "./import-issues-button";
+import { PunchButtons } from "./punch-buttons";
 
 export default function ProjectPage({ params }: PageProps<"/projects/[id]">) {
   return (
@@ -48,9 +50,19 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
   // リーダーは全員のタスク、メンバーは自分が担当のタスクだけ（サーバー側で絞り込む）
   const tasks = await prisma.task.findMany({
     where: { projectId: id, ...(isLeader ? {} : { assigneeId: user.id }) },
-    include: { assignee: { select: { githubLogin: true } } },
+    include: {
+      assignee: { select: { githubLogin: true } },
+      timeEntries: { select: { startedAt: true, endedAt: true } },
+    },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
   });
+
+  // 自分が今作業中の打刻（どのプロジェクトのタスクでも1件まで）
+  const active = await prisma.timeEntry.findFirst({
+    where: { userId: user.id, endedAt: null },
+    include: { task: { select: { title: true, projectId: true, issueNumber: true } } },
+  });
+  const now = new Date();
 
   return (
     <>
@@ -68,6 +80,15 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
           {project.repoOwner}/{project.repoName}
         </a>
       </header>
+
+      {active && (
+        <p className="rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+          作業中：
+          {active.task.issueNumber !== null && `#${active.task.issueNumber} `}
+          {active.task.title}（{formatMinutes(totalWorkMinutes([active], now))}経過）
+          {active.task.projectId !== project.id && "（別のプロジェクト）"}
+        </p>
+      )}
 
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">
@@ -101,6 +122,11 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
                 <span className="text-xs text-zinc-500">
                   {t.assignee ? `@${t.assignee.githubLogin}` : "担当なし"}
                 </span>
+                <span className="w-20 text-right text-xs tabular-nums text-zinc-500">
+                  {formatMinutes(totalWorkMinutes(t.timeEntries, now))}
+                </span>
+                {/* 打刻できるのは自分が担当のタスクだけ（サーバー側でも確かめる） */}
+                {t.assigneeId === user.id && <PunchButtons taskId={t.id} status={t.status} />}
               </li>
             ))}
           </ul>
