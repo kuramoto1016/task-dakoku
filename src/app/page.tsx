@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { SignInButton, SignOutButton } from "@/components/auth-buttons";
 import { getCurrentUser } from "@/lib/auth";
@@ -33,23 +34,31 @@ async function AuthStatus() {
   }
 
   return (
-    <section className="flex items-center gap-4">
-      {user.avatarUrl && (
-        // GitHubのアバター画像。next/image の外部ドメイン設定を避けるため img を使う
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={user.avatarUrl}
-          alt=""
-          width={48}
-          height={48}
-          className="rounded-full"
-        />
-      )}
-      <div className="flex flex-1 flex-col">
-        <span className="font-medium">{user.name ?? user.githubLogin}</span>
-        <span className="text-sm text-zinc-500">@{user.githubLogin}</span>
+    <section className="flex flex-col gap-6">
+      <div className="flex items-center gap-4">
+        {user.avatarUrl && (
+          // GitHubのアバター画像。next/image の外部ドメイン設定を避けるため img を使う
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={user.avatarUrl}
+            alt=""
+            width={48}
+            height={48}
+            className="rounded-full"
+          />
+        )}
+        <div className="flex flex-1 flex-col">
+          <span className="font-medium">{user.name ?? user.githubLogin}</span>
+          <span className="text-sm text-zinc-500">@{user.githubLogin}</span>
+        </div>
+        <SignOutButton />
       </div>
-      <SignOutButton />
+      <Link
+        href="/projects"
+        className="self-start rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+      >
+        プロジェクト一覧へ
+      </Link>
     </section>
   );
 }

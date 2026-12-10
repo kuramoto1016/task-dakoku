@@ -15,5 +15,7 @@ declare module "next-auth/jwt" {
     /** アプリの User.id */
     userId?: string;
     githubLogin?: string;
+    /** GitHubのアクセストークン。サーバー側だけで使い、セッションには入れない */
+    accessToken?: string;
   }
 }

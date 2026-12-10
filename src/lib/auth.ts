@@ -1,5 +1,7 @@
 import type { NextAuthOptions } from "next-auth";
 import { getServerSession } from "next-auth";
+import { decode } from "next-auth/jwt";
+import { cookies } from "next/headers";
 import GitHubProvider, { type GithubProfile } from "next-auth/providers/github";
 import { connection } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -31,6 +33,9 @@ export const authOptions: NextAuthOptions = {
         });
         token.userId = user.id;
         token.githubLogin = user.githubLogin;
+        // GitHub APIをログインした人の権限で呼ぶために保持する。
+        // JWTは暗号化されてCookieに入り、session() でクライアントに渡すことはしない
+        token.accessToken = account.access_token;
       }
       return token;
     },
@@ -67,4 +72,19 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     where: { id: userId },
     select: { id: true, githubLogin: true, name: true, avatarUrl: true },
   });
+}
+
+/**
+ * ログイン中のユーザーのGitHubアクセストークンを、サーバー側だけで取り出す。
+ * この変更より前にログインしたセッションには入っていないので、その場合は null。
+ */
+export async function getGitHubAccessToken(): Promise<string | null> {
+  // NextAuth v4 は NEXTAUTH_URL が https のとき __Secure- 付きのCookie名を使う
+  const secure = (process.env.NEXTAUTH_URL ?? "").startsWith("https://");
+  const name = `${secure ? "__Secure-" : ""}next-auth.session-token`;
+  const raw = (await cookies()).get(name)?.value;
+  if (!raw || !process.env.NEXTAUTH_SECRET) return null;
+
+  const token = await decode({ token: raw, secret: process.env.NEXTAUTH_SECRET });
+  return token?.accessToken ?? null;
 }
