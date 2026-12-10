@@ -2,7 +2,7 @@
 
 import { Prisma } from "@prisma/client";
 import { refresh } from "next/cache";
-import { AuthzError, requireMember } from "@/lib/authz";
+import { AuthzError, requireTaskMember } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "./actions";
 
@@ -22,13 +22,8 @@ export async function punchTask(taskId: string, op: PunchOp): Promise<FormState>
       return { error: "不正な操作です。" };
     }
 
-    // taskId はクライアントから来るので、タスクの持ち主と担当を必ずDBで確かめる
-    const task = await prisma.task.findUnique({
-      where: { id: String(taskId) },
-      select: { id: true, projectId: true, assigneeId: true, status: true },
-    });
-    if (!task) return { error: "タスクが見つかりません。" };
-    const { user } = await requireMember(task.projectId);
+    // taskId はクライアントから来るので、ログイン・プロジェクトのメンバーか・担当かを必ずDBで確かめる
+    const { user, task } = await requireTaskMember(taskId);
     if (task.assigneeId !== user.id) {
       return { error: "自分が担当のタスクにだけ打刻できます。" };
     }
