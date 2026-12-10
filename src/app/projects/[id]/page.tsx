@@ -79,6 +79,14 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
         >
           {project.repoOwner}/{project.repoName}
         </a>
+        {isLeader && (
+          <Link
+            href={`/projects/${project.id}/leader`}
+            className="mt-2 self-start rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            リーダー画面（全員の作業時間と遅れ）→
+          </Link>
+        )}
       </header>
 
       {active && (
@@ -104,9 +112,12 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
         ) : (
           <ul className="flex flex-col divide-y divide-zinc-200 rounded-md border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
             {tasks.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 px-4 py-2 text-sm">
-                <StatusBadge status={t.status} />
-                <span className="flex-1">
+              // 狭い画面では右側の情報を次の行に回し、タイトルが細く潰れないようにする
+              <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
+                <span className="shrink-0">
+                  <StatusBadge status={t.status} />
+                </span>
+                <span className="min-w-48 flex-1">
                   {t.issueNumber !== null && (
                     <a
                       href={`https://github.com/${project.repoOwner}/${project.repoName}/issues/${t.issueNumber}`}
@@ -119,14 +130,16 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
                   )}
                   {t.title}
                 </span>
-                <span className="text-xs text-zinc-500">
-                  {t.assignee ? `@${t.assignee.githubLogin}` : "担当なし"}
-                </span>
-                <span className="w-20 text-right text-xs tabular-nums text-zinc-500">
-                  {formatMinutes(totalWorkMinutes(t.timeEntries, now))}
-                </span>
                 {/* 打刻できるのは自分が担当のタスクだけ（サーバー側でも確かめる） */}
-                {t.assigneeId === user.id && <PunchButtons taskId={t.id} status={t.status} />}
+                {t.assigneeId === user.id ? (
+                  <PunchButtons taskId={t.id} status={t.status}>
+                    <TaskMeta assignee={t.assignee?.githubLogin} minutes={totalWorkMinutes(t.timeEntries, now)} />
+                  </PunchButtons>
+                ) : (
+                  <span className="ml-auto flex shrink-0 items-center gap-3">
+                    <TaskMeta assignee={t.assignee?.githubLogin} minutes={totalWorkMinutes(t.timeEntries, now)} />
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -161,6 +174,18 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
           <AddMemberForm projectId={project.id} />
         </section>
       )}
+    </>
+  );
+}
+
+/** タスク行の右側に出す担当者と作業時間 */
+function TaskMeta({ assignee, minutes }: { assignee: string | undefined; minutes: number }) {
+  return (
+    <>
+      <span className="whitespace-nowrap text-xs text-zinc-500">{assignee ? `@${assignee}` : "担当なし"}</span>
+      <span className="w-16 whitespace-nowrap text-right text-xs tabular-nums text-zinc-500">
+        {formatMinutes(minutes)}
+      </span>
     </>
   );
 }
