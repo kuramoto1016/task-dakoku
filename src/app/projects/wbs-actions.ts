@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { AuthzError, requireLeader } from "@/lib/authz";
+import { AuthzError, requireTaskLeader } from "@/lib/authz";
 import { dateOnly } from "@/lib/delay";
 import { prisma } from "@/lib/prisma";
 import type { FormState } from "./actions";
@@ -37,10 +37,8 @@ function parseEstimate(raw: string): number | null {
  */
 export async function updateTask(taskId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   try {
-    // taskId はクライアントから来るので、どのプロジェクトのタスクかをDBで確かめてから権限を見る
-    const target = await prisma.task.findUnique({ where: { id: String(taskId) }, select: { projectId: true } });
-    if (!target) return { error: "タスクが見つかりません。" };
-    const { user } = await requireLeader(target.projectId);
+    // taskId はクライアントから来るので、ログインと、そのタスクのプロジェクトのリーダーかをDBで確かめる
+    const { user, task: target } = await requireTaskLeader(taskId);
     const projectId = target.projectId;
 
     const parentId = String(formData.get("parentId") ?? "") || null;
@@ -54,7 +52,7 @@ export async function updateTask(taskId: string, _prev: FormState, formData: For
 
     const changed = await prisma.$transaction(async (tx) => {
       // 変更前の値はトランザクションの中で読み直す（履歴の oldValue を正しくするため）
-      const task = await tx.task.findUniqueOrThrow({ where: { id: String(taskId) } });
+      const task = await tx.task.findUniqueOrThrow({ where: { id: target.id } });
 
       // 親：同じプロジェクトのタスクで、自分自身や自分の子孫ではないこと（ループを防ぐ）
       if (parentId !== null && parentId !== task.parentId) {
