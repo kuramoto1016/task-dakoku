@@ -61,6 +61,43 @@ export async function fetchGitHubUser(login: string): Promise<GitHubUser | null>
   }
 }
 
+export type GitHubIssue = {
+  number: number;
+  title: string;
+  closed: boolean;
+  closedAt: Date | null;
+  /** 担当者の変わらないID（DBの githubId と同じ文字列） */
+  assigneeIds: string[];
+};
+
+/**
+ * リポジトリのIssueを、開いているもの・閉じたものの両方、ページ送りで全件取得する。
+ * GitHubのIssue APIはPull Requestも返すので、ここで除外する。
+ */
+export async function fetchAllIssues(
+  owner: string,
+  repo: string,
+): Promise<{ issues: GitHubIssue[]; pullRequestCount: number }> {
+  try {
+    const items = await callGitHub((o) =>
+      o.paginate(o.rest.issues.listForRepo, { owner, repo, state: "all", per_page: 100 }),
+    );
+    const issues = items.filter((i) => !i.pull_request);
+    return {
+      pullRequestCount: items.length - issues.length,
+      issues: issues.map((i) => ({
+        number: i.number,
+        title: i.title,
+        closed: i.state === "closed",
+        closedAt: i.closed_at ? new Date(i.closed_at) : null,
+        assigneeIds: (i.assignees ?? (i.assignee ? [i.assignee] : [])).map((a) => String(a.id)),
+      })),
+    };
+  } catch (e) {
+    throw toApiError(e);
+  }
+}
+
 /** リポジトリを取得し、正式な owner/name を返す。存在しない・見られなければ null */
 export async function fetchRepo(
   owner: string,
