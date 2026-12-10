@@ -5,7 +5,9 @@ import { RoleBadge } from "@/components/role-badge";
 import { getCurrentUser } from "@/lib/auth";
 import { getMembership } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
+import { StatusBadge } from "@/components/status-badge";
 import { AddMemberForm } from "./add-member-form";
+import { ImportIssuesButton } from "./import-issues-button";
 
 export default function ProjectPage({ params }: PageProps<"/projects/[id]">) {
   return (
@@ -43,6 +45,13 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
 
   const isLeader = membership.role === "LEADER";
 
+  // リーダーは全員のタスク、メンバーは自分が担当のタスクだけ（サーバー側で絞り込む）
+  const tasks = await prisma.task.findMany({
+    where: { projectId: id, ...(isLeader ? {} : { assigneeId: user.id }) },
+    include: { assignee: { select: { githubLogin: true } } },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+  });
+
   return (
     <>
       <header className="flex flex-col gap-1">
@@ -59,6 +68,44 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
           {project.repoOwner}/{project.repoName}
         </a>
       </header>
+
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold">
+          {isLeader ? "タスク" : "自分のタスク"}（{tasks.length}件）
+        </h2>
+        {isLeader && <ImportIssuesButton projectId={project.id} />}
+        {tasks.length === 0 ? (
+          <p className="text-sm text-zinc-500">
+            {isLeader
+              ? "タスクはまだありません。GitHubのIssueを取り込んでください。"
+              : "担当のタスクはまだありません。"}
+          </p>
+        ) : (
+          <ul className="flex flex-col divide-y divide-zinc-200 rounded-md border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+            {tasks.map((t) => (
+              <li key={t.id} className="flex items-center gap-3 px-4 py-2 text-sm">
+                <StatusBadge status={t.status} />
+                <span className="flex-1">
+                  {t.issueNumber !== null && (
+                    <a
+                      href={`https://github.com/${project.repoOwner}/${project.repoName}/issues/${t.issueNumber}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mr-2 text-zinc-500 hover:underline"
+                    >
+                      #{t.issueNumber}
+                    </a>
+                  )}
+                  {t.title}
+                </span>
+                <span className="text-xs text-zinc-500">
+                  {t.assignee ? `@${t.assignee.githubLogin}` : "担当なし"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">メンバー（{project.members.length}人）</h2>
