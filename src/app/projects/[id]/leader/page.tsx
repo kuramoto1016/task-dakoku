@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { DelayBadge } from "@/components/delay-badge";
+import { IssueTitle } from "@/components/issue-title";
 import { StatusBadge } from "@/components/status-badge";
 import { getCurrentUser } from "@/lib/auth";
 import { getMembership } from "@/lib/authz";
@@ -126,10 +127,13 @@ async function LeaderView({ params }: { params: Promise<{ id: string }> }) {
                   </td>
                   <td className="py-2 text-xs">
                     {s.activeTask ? (
-                      <span className="text-blue-700 dark:text-blue-400">
-                        {s.activeTask.issueNumber !== null && `#${s.activeTask.issueNumber} `}
-                        {s.activeTask.title}
-                      </span>
+                      <IssueTitle
+                        owner={project.repoOwner}
+                        repo={project.repoName}
+                        issueNumber={s.activeTask.issueNumber}
+                        title={s.activeTask.title}
+                        className="text-blue-700 dark:text-blue-400"
+                      />
                     ) : (
                       <span className="text-zinc-500">—</span>
                     )}
@@ -159,8 +163,12 @@ async function LeaderView({ params }: { params: Promise<{ id: string }> }) {
               {rows.map(({ task: t, minutes, delay }) => (
                 <tr key={t.id} className="border-b border-zinc-100 align-top dark:border-zinc-900">
                   <td className="py-2 pr-3">
-                    {t.issueNumber !== null && <span className="mr-1 text-zinc-500">#{t.issueNumber}</span>}
-                    {t.title}
+                    <IssueTitle
+                      owner={project.repoOwner}
+                      repo={project.repoName}
+                      issueNumber={t.issueNumber}
+                      title={t.title}
+                    />
                   </td>
                   <td className="py-2 pr-3 text-xs text-zinc-500">
                     {t.assignee ? `@${t.assignee.githubLogin}` : "担当なし"}

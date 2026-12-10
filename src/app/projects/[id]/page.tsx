@@ -80,12 +80,20 @@ async function ProjectDetail({ params }: { params: Promise<{ id: string }> }) {
           {project.repoOwner}/{project.repoName}
         </a>
         {isLeader && (
-          <Link
-            href={`/projects/${project.id}/leader`}
-            className="mt-2 self-start rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-          >
-            リーダー画面（全員の作業時間と遅れ）→
-          </Link>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Link
+              href={`/projects/${project.id}/leader`}
+              className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+            >
+              リーダー画面（全員の作業時間と遅れ）→
+            </Link>
+            <Link
+              href={`/projects/${project.id}/wbs`}
+              className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+            >
+              WBSの変更（親子関係・期限・担当・見積もり）→
+            </Link>
+          </div>
         )}
       </header>
 
