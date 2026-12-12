@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "seed:demo": "node --env-file=.env prisma/seed-demo.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {
